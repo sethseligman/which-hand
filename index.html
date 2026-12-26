@@ -17,9 +17,13 @@ button.quiet{background:none;color:var(--cream);box-shadow:inset 0 0 0 2px #ffff
 </style></head><body>
 <style>
 .stage{background:linear-gradient(var(--c) 79%,var(--table) 79%);color:var(--ink);text-align:center}
-header{background:var(--c);color:var(--on,var(--ink));display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:14px max(16px,calc(50% - 340px)) 0}
-h1{font:400 clamp(24px,6vw,34px)/1.05 "Bowlby One",Impact,sans-serif;margin:0}
-header p{margin:0;font-weight:600;font-size:15px;text-align:right}
+header{background:var(--c);color:var(--on,var(--ink));display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:14px max(16px,calc(50% - 340px)) 0}
+h1{font:400 clamp(24px,6vw,34px)/1.05 "Bowlby One",Impact,sans-serif;margin:0;white-space:nowrap}
+header p{margin:0 0 0 auto;font-weight:600;font-size:15px;text-align:right}
+#help{flex:none;align-self:center;width:44px;min-height:44px;padding:0;background:none;color:inherit;box-shadow:inset 0 0 0 2px currentColor;scale:.8}
+.splash header{justify-content:center;padding-top:20px}.splash header p,.splash #help{display:none}
+.splash h1{font-size:clamp(38px,11.5vw,64px)}
+.splash #art{width:min(100%,clamp(180px,30vh,400px))}
 svg{display:block;margin:auto;width:min(100%,max(300px,56vh),540px);aspect-ratio:1;touch-action:manipulation}
 svg g,svg path{transition:transform .2s ease-out}
 .b{transform-box:fill-box;transform-origin:center}
@@ -33,7 +37,7 @@ svg g,svg path{transition:transform .2s ease-out}
 .tear{animation:drip 1.1s ease-in infinite}.t2{animation-delay:.5s}
 @keyframes drip{from{translate:0 0;opacity:1}to{translate:0 52px;opacity:0}}
 </style>
-<header><h1>Which hand</h1><p id="day"></p></header>
+<header><h1>Which hand</h1><p id="day"></p><button id="help" aria-label="How to play">?</button></header>
 <div class="stage"><svg id="art" viewBox="0 0 400 400" role="group" aria-label="A stranger holding out two closed fists"></svg></div>
 <style>
 main{max-width:560px;margin:auto;padding:4px 16px 36px;text-align:center}
@@ -50,6 +54,13 @@ main{max-width:560px;margin:auto;padding:4px 16px 36px;text-align:center}
 #sub{margin:0 auto 16px;max-width:42ch;text-wrap:balance}
 .row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
 #card{white-space:pre-line;background:var(--cream);color:var(--ink);border-radius:14px;padding:14px;margin:0 0 14px;font-weight:600;overflow-wrap:anywhere}
+body:not(.splash) #intro,.splash main>:not(#intro){display:none!important}
+#intro h2{font:400 clamp(24px,6.6vw,34px)/1.1 "Bowlby One",Impact,sans-serif;margin:4px 0 8px}
+#demo{margin:0 0 14px;color:var(--coin);font-weight:700;min-height:1.45em}
+#intro ol{list-style:none;counter-reset:n;margin:0 auto 18px;padding:0;max-width:400px;display:grid;gap:10px;text-align:left;line-height:1.35}
+#intro li{counter-increment:n;display:grid;grid-template-columns:32px 1fr;gap:12px;align-items:center}
+#intro li::before{content:counter(n);width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--coin);color:var(--ink);font-weight:700;box-shadow:inset 0 0 0 3px #d99a0b}
+#intro>p:last-child{margin:14px 0 0;font-size:15px;opacity:.85}
 details{margin-top:20px;text-align:left}
 summary{cursor:pointer;font-weight:700;padding:10px 0;text-align:center}
 #log{list-style:none;margin:0;padding:0}
@@ -59,6 +70,17 @@ summary{cursor:pointer;font-weight:700;padding:10px 0;text-align:center}
 #log em{flex:none;font-style:normal;font-weight:700;background:var(--coin);color:var(--ink);border-radius:99px;padding:3px 10px}
 </style>
 <main>
+<section id="intro">
+<h2>Find the coin.<br>Read the tell.</h2>
+<p id="demo" aria-hidden="true"></p>
+<ol>
+<li>A stranger hides a coin in one hand, then fidgets.</li>
+<li>Guess the hand. A pattern in the fidgets always gives it away.</li>
+<li>Spotted it? Hit “I got him,” then get three in a row.</li>
+</ol>
+<button id="start"></button>
+<p>Four opponents, new patterns every day.</p>
+</section>
 <div id="levels" role="group" aria-label="Level"></div>
 <p id="time" role="timer" aria-live="off" hidden></p>
 <div id="coins" role="img"></div>
@@ -103,7 +125,7 @@ function deal(w,lv,seed){const r=rng(seed*7919+w*101+lv*1009+13),bit=()=>r()<.5?
   `has a switch. If there’s a ${NOUN[C]}, trust the ${NOUN[A]}. If there isn’t, trust the ${NOUN[B]}.`][lv].replace('a eyebrow','an eyebrow');
  return{A,B,C,X,flip,rule,rounds:Array.from({length:300},()=>{const coin=bit();return{coin,ev:make(coin)}})}}
 const now=new Date(),today=Math.floor(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/864e5),date=now.toLocaleDateString('en-US',{month:'short',day:'numeric'});
-let store={day:today,g:{},lv:0};try{const o=JSON.parse(localStorage.getItem(KEY));if(o){store.lv=o.lv|0;store.best=o.best;if(o.day===today)store=o}}catch{}
+let store={day:today,g:{},lv:0};try{const o=JSON.parse(localStorage.getItem(KEY));if(o){store.lv=o.lv|0;store.best=o.best;store.seen=o.seen;if(o.day===today)store=o}}catch{}
 let G,D,W,timers=[],open=false;
 const save=()=>{store.lv=G.lv;if(G.daily)store.g[G.lv]=G;try{localStorage.setItem(KEY,JSON.stringify(store))}catch{}};
 const wait=(f,ms)=>timers.push(setTimeout(f,ms)), stop=()=>{timers.forEach(clearTimeout);timers=[]};
@@ -200,13 +222,22 @@ function levels(){$('levels').innerHTML=LV.map((l,i)=>`<button data-i="${i}" ari
 $('levels').onclick=e=>{const b=e.target.closest('button');if(b)daily(+b.dataset.i)};
 
 function begin(g){running=false;stop();G=g;W=WHO[G.w];D=deal(G.w,G.lv,G.seed);document.documentElement.style.setProperty('--c',W.c);document.documentElement.style.setProperty('--on',W.ink||'#17110f');draw();hands(false);live(false);coins();log();save();tick();
- $('notes').open=false;$('got').textContent='I got '+W.g;$('day').textContent=G.daily?`${date}: ${W.n}`:W.n;
+ $('notes').open=false;$('got').textContent='I got '+W.g;$('day').textContent=W.n;
  levels();
  if(over())return finish();show('go');$('go').onclick=round;$('go').textContent=G.picks.length?'Keep playing':'Play';
  text(`${W.n} is hiding a coin.`,`${LV[G.lv][1]} Spot the pattern, hit “I got ${W.g},” then get three in a row.`)}
+/* First visit, or the ? button: Sal gives himself away on a loop while the steps explain the game. */
+function splash(){running=false;stop();document.body.classList.add('splash');W=WHO[0];const root=document.documentElement.style;root.setProperty('--c',W.c);root.setProperty('--on','#17110f');draw();live(false);
+ $('start').textContent=G.picks.length||G.begun?'Back to the game':'Meet '+WHO[G.w].n.replace(/^The/,'the');
+ const say=t=>$('demo').textContent=t;
+ (function loop(){stop();[['left',0],['right',1]].forEach(([n,c],i)=>{const t=i*3900;
+   wait(()=>{rest();hands(false);say('Watch his eyes…')},t);wait(()=>pose('eyes',c),t+800);wait(()=>{hands(true,c);say(`He looked ${n}. The coin was ${n}.`)},t+1900)});
+  wait(()=>{rest();hands(false);say('That’s his tell.')},7800);wait(loop,9800)})();scrollTo(0,0)}
+$('help').onclick=splash;
+$('start').onclick=()=>{store.seen=true;document.body.classList.remove('splash');begin(G);scrollTo(0,0)};
 function daily(lv){scrollTo(0,0);begin(store.g[lv]||{w:LV[lv][2],lv,seed:today,picks:[],daily:true})}
 function another(){begin({w:GUESTS[(GUESTS.indexOf(G.w)+1)%3],lv:G.lv,seed:Math.random()*1e6|0,picks:[],daily:false});scrollTo(0,0)}
-const boot=d=>{const g=d?.g;if(g&&LV[g.lv]&&WHO[g.w]&&Array.isArray(g.picks)&&(!g.daily||g.seed===today&&g.w===LV[g.lv][2]))begin(g);else daily(LV[store.lv]?store.lv:0)};
+const boot=d=>{const g=d?.g;if(g&&LV[g.lv]&&WHO[g.w]&&Array.isArray(g.picks)&&(!g.daily||g.seed===today&&g.w===LV[g.lv][2]))begin(g);else daily(LV[store.lv]?store.lv:0);if(!store.seen)splash()};
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({g:G}));
 if(hot?.ready)hot.ready(boot);else boot(hot?.data);
 window.__wh={deal,CH,begin,get D(){return D},get G(){return G}};
