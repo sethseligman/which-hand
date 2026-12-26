@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Which hand</title>
+<meta name="claude:search" content="A one-player daily guessing game. A cartoon opponent hides a coin in one fist and fidgets; the player works out the pattern that gives the coin away, calls it, then proves it with three right guesses in a row. Four levels with a regular opponent each: Grandma Bea, Sal, Big Ray and the Duchess, with new patterns daily. Shows time and hands needed. Bold flat poster colours on a dark table. Similar to the old which-hand coin game, spotting a poker tell, and a logic puzzle.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=DM+Sans:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light;--c:#ee6a45;--ink:#17110f;--table:#321a1c;--cream:#fff4e2;--coin:#ffc933}
+*{box-sizing:border-box;min-width:0}
+html,body{min-height:100%}
+body{margin:0;background:var(--table);color:var(--cream);font:17px/1.45 "DM Sans",system-ui,sans-serif;overflow-x:clip}
+button{font:700 17px "DM Sans",system-ui,sans-serif;min-height:48px;padding:10px 22px;border:0;border-radius:999px;cursor:pointer;background:var(--coin);color:var(--ink)}
+button.quiet{background:none;color:var(--cream);box-shadow:inset 0 0 0 2px #ffffff66}
+:focus-visible{outline:4px solid #fff;outline-offset:3px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.stage{background:linear-gradient(var(--c) 79%,var(--table) 79%);color:var(--ink);text-align:center}
+header{background:var(--c);color:var(--on,var(--ink));display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:14px max(16px,calc(50% - 340px)) 0}
+h1{font:400 clamp(24px,6vw,34px)/1.05 "Bowlby One",Impact,sans-serif;margin:0}
+header p{margin:0;font-weight:600;font-size:15px;text-align:right}
+svg{display:block;margin:auto;width:min(100%,max(300px,56vh),540px);aspect-ratio:1;touch-action:manipulation}
+svg g,svg path{transition:transform .2s ease-out}
+.b{transform-box:fill-box;transform-origin:center}
+#hd{transform-origin:200px 235px}
+.hand{cursor:pointer;outline:none}
+.hand:focus-visible .ring{opacity:1}.ring{opacity:0}
+.hand.off{cursor:default}
+.beat .hand>ellipse{opacity:0}
+.beat #hd{animation:shake .5s 3}
+@keyframes shake{25%{rotate:-4deg}75%{rotate:4deg}}
+.tear{animation:drip 1.1s ease-in infinite}.t2{animation-delay:.5s}
+@keyframes drip{from{translate:0 0;opacity:1}to{translate:0 52px;opacity:0}}
+</style>
+<header><h1>Which hand</h1><p id="day"></p></header>
+<div class="stage"><svg id="art" viewBox="0 0 400 400" role="group" aria-label="A stranger holding out two closed fists"></svg></div>
+<style>
+main{max-width:560px;margin:auto;padding:4px 16px 36px;text-align:center}
+#levels{display:flex;gap:4px;background:#0004;border-radius:22px;padding:4px;margin:0 auto 12px;max-width:420px}
+#levels button{flex:1;padding:8px 4px;min-height:44px;font-size:15px;background:none;color:var(--cream)}
+#levels small{display:block;font-weight:400;font-size:13px;line-height:1.2}
+#levels button{line-height:1.2;border-radius:18px;padding:7px 2px}
+#levels button[aria-pressed=true]{background:var(--cream);color:var(--ink)}
+#coins{display:flex;justify-content:center;gap:10px;margin:2px 0 10px}
+#coins i{width:30px;height:30px;border-radius:50%;box-shadow:inset 0 0 0 3px #ffffff66}
+#coins i.on{background:var(--coin);box-shadow:inset 0 0 0 4px #d99a0b}
+#say{font:400 clamp(20px,5.4vw,27px)/1.2 "Bowlby One",Impact,sans-serif;margin:0 0 6px;text-wrap:balance}
+#sub{margin:0 auto 16px;max-width:42ch;text-wrap:balance}
+.row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+#card{white-space:pre-line;background:var(--cream);color:var(--ink);border-radius:14px;padding:14px;margin:0 0 14px;font-weight:600;overflow-wrap:anywhere}
+details{margin-top:20px;text-align:left}
+summary{cursor:pointer;font-weight:700;padding:10px 0;text-align:center}
+#log{list-style:none;margin:0;padding:0}
+#log li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #ffffff2e;font-size:15px}
+#log b{flex:none;width:1.6em;font-weight:600;opacity:.75}
+#log span{flex:1;display:flex;flex-wrap:wrap;gap:4px 12px}
+#log em{flex:none;font-style:normal;font-weight:700;background:var(--coin);color:var(--ink);border-radius:99px;padding:3px 10px}
+</style>
+<main>
+<div id="levels" role="group" aria-label="Level"></div>
+<div id="coins" role="img"></div>
+<p id="say" aria-live="polite"></p>
+<p id="sub"></p>
+<p id="card" hidden></p>
+<div class="row"><button id="go"></button><button id="got" hidden></button><button id="again" class="quiet" hidden>Watch again</button><button id="copy" class="quiet" hidden>Copy my result</button><button id="more" class="quiet" hidden>Extra round</button><button id="quit" class="quiet" hidden>Just tell me</button></div>
+<details id="notes" hidden><summary>Past hands</summary><ol id="log"></ol></details>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i), NEED=3, KEY='whichhand3';
+/* name, hint, the regular opponent (index in WHO), short name */
+const LV=[['Easy','One habit gives it away.',4,'Bea'],['Medium','One habit happens twice, and the order gives it away.',0,'Sal'],['Hard','Two habits work together. Watch which comes first.',5,'Ray'],['Expert','One habit tells you which other one to trust.',6,'Duchess']];
+const GUESTS=[1,3,2];
+/* Four regulars, one per level. Dolores, Tico and Mr. Finch sit in for extra rounds. */
+const WHO=[
+ {n:'Sal',g:'him',lose:'Darn it! Take the coin.',c:'#ee6a45',coat:'#1f3540',skin:'#e3ab80',hair:'#2b1c17',top:'cap',ex:'tache',hi:'Easy money, my friend.'},
+ {n:'Dolores',g:'her',lose:'Four kids, and you’re the one.',c:'#f4b71e',coat:'#8a1c42',skin:'#8f5b3c',hair:'#24140f',top:'curls',ex:'rings',hi:'I raised four kids. Nobody reads me.'},
+ {n:'Mr. Finch',g:'him',lose:'Oh, good heavens.',c:'#7cc3cb',coat:'#4a3b52',skin:'#f1caa9',hair:'#8d8176',top:'bald',ex:'specs',hi:'I assure you, I have no tell.'},
+ {n:'Tico',g:'him',lose:'No way. No way!',c:'#d9dc4f',coat:'#2348b0',skin:'#bb7d52',hair:'#1e1512',top:'beanie',ex:'',hi:'Watch the hands. Or don’t.'},
+ {n:'Grandma Bea',g:'her',lose:'Well, fiddlesticks.',c:'#f59cae',coat:'#28536b',skin:'#f4d0b6',hair:'#f7f2ea',top:'bun',ex:'specs',hi:'Oh, I’m terrible at this game, dear.'},
+ {n:'Big Ray',g:'him',lose:'Aw, come on, man!',mean:1,ink:'#fff4e2',c:'#5d4296',coat:'#1d1824',skin:'#744a33',hair:'#17100d',top:'fedora',ex:'beard',hi:'I got all night.'},
+ {n:'The Duchess',g:'her',lose:'How perfectly awful.',mean:1,ink:'#fff4e2',c:'#86102b',coat:'#17131c',skin:'#eebd97',hair:'#1a1420',top:'bob',ex:'rings',hi:'Darling, you’ll never see it.'}];
+const CH=['eyes','brow','smirk','head','fist'];
+const TO={eyes:'looks toward',brow:'raises the eyebrow on the side of',smirk:'smirks toward',head:'tilts toward',fist:'squeezes'};
+const BOTH={eyes:'looks both ways',brow:'raises both eyebrows, one at a time',smirk:'smirks both ways',head:'tilts both ways',fist:'squeezes both fists, one at a time'};
+const NOUN={eyes:'glance',brow:'eyebrow',smirk:'smirk',head:'tilt',fist:'squeeze'},TAG={eyes:'Eyes',brow:'Brow',smirk:'Smirk',head:'Tilt',fist:'Fist'};
+const rng=a=>()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const shuf=(a,r)=>{a=[...a];for(let i=a.length;i>1;){const j=r()*i--|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+/* The whole game comes from (stranger, level, seed), so everyone gets the same one. The pattern never changes mid-game.
+   ev = what the stranger does, in order: [habit, side], side 0 left, 1 right. */
+function deal(w,lv,seed){const r=rng(seed*7919+w*101+lv*1009+13),bit=()=>r()<.5?0:1,[A,B,C,X]=shuf(CH,r),flip=bit();
+ const make=[
+  c=>shuf([[A,c^flip],[B,bit()],[C,bit()]],r),
+  c=>{const last=c^flip,b=bit(),slots=shuf([A,A,B,B,C],r);let a=0,n=0;return slots.map(k=>k===A?[A,a++?last:1-last]:k===B?[B,n++?b:1-b]:[C,bit()])},
+  c=>{const o=shuf([A,B,C],r),first=o.indexOf(A)<o.indexOf(B);return o.map(k=>[k,k===A?(first?c:1-c):bit()])},
+  c=>{const on=bit();return shuf([[A,on?c:bit()],[B,on?bit():c],[X,bit()],...(on?[[C,bit()]]:[])],r)}][lv];
+ const rule=[`${TO[A]} the ${flip?'empty hand':'hand with the coin'}.`,
+  `${BOTH[A]}. The coin is always on the ${flip?'first':'second'} side.`,
+  `gives it away in order. If the ${NOUN[A]} comes before the ${NOUN[B]}, the coin is on the ${NOUN[A]} side. If the ${NOUN[B]} comes first, it’s the other hand.`,
+  `has a switch. If there’s a ${NOUN[C]}, trust the ${NOUN[A]}. If there isn’t, trust the ${NOUN[B]}.`][lv].replace('a eyebrow','an eyebrow');
+ return{A,B,C,X,flip,rule,rounds:Array.from({length:300},()=>{const coin=bit();return{coin,ev:make(coin)}})}}
+const now=new Date(),today=Math.floor(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/864e5),date=now.toLocaleDateString('en-US',{month:'short',day:'numeric'});
+let store={day:today,g:{},lv:0};try{const o=JSON.parse(localStorage.getItem(KEY));if(o){store.lv=o.lv|0;if(o.day===today)store=o}}catch{}
+let G,D,W,timers=[],open=false;
+const save=()=>{store.lv=G.lv;if(G.daily)store.g[G.lv]=G;try{localStorage.setItem(KEY,JSON.stringify(store))}catch{}};
+const wait=(f,ms)=>timers.push(setTimeout(f,ms)), stop=()=>{timers.forEach(clearTimeout);timers=[]};
+const hits=()=>G.picks.map((p,i)=>p===D.rounds[i].coin);
+/* watch, prove, won or quit, worked out from the picks and the last time the player called it */
+function phase(){if(G.quit)return'quit';if(G.call==null)return'watch';const h=hits().slice(G.call);return h.includes(false)?'watch':h.length>=NEED?'won':'prove'}
+const over=()=>['won','quit'].includes(phase());
+const beat=i=>store.g[i]?.won===true, sweep=()=>LV.every((_,i)=>beat(i));
+/* Playing time: only counts while a game is running, the page is on screen and someone touched it in the last minute. */
+let last=Date.now(),touched=Date.now(),running=false;
+setInterval(()=>{const t=Date.now();if(running&&!document.hidden&&t-touched<6e4)G.ms=(G.ms||0)+Math.min(t-last,1000);last=t},250);
+for(const e of['pointerdown','keydown'])addEventListener(e,()=>touched=Date.now(),true);
+const secs=g=>Math.round((g.ms||0)/1000),clock=g=>`${Math.floor(secs(g)/60)}:${String(secs(g)%60).padStart(2,'0')}`,plural=n=>`${n} ${n===1?'hand':'hands'}`;
+/* On the live site only, send an anonymous count to Vercel Web Analytics: which level, seconds played, hands needed. */
+const LIVE=location.hostname.endsWith('.vercel.app');
+if(LIVE){window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};const j=document.createElement('script');j.defer=true;j.src='/_vercel/insights/script.js';document.head.append(j)}
+const track=(what,data)=>{if(LIVE)try{window.va('event',{name:`${what} ${LV[G.lv][0]}${G.daily?'':' (extra)'}`,data})}catch{}};
+
+function draw(){const w=W,S=w.skin,H=w.hair,k='#17110f';
+ const back={curls:`<g fill="${H}"><circle cx="130" cy="120" r="42"/><circle cx="270" cy="120" r="42"/><circle cx="126" cy="172" r="36"/><circle cx="274" cy="172" r="36"/><circle cx="160" cy="76" r="42"/><circle cx="240" cy="76" r="42"/><circle cx="200" cy="62" r="40"/></g>`,
+  bun:`<g fill="${H}"><circle cx="200" cy="42" r="30"/><ellipse cx="200" cy="120" rx="84" ry="74"/></g>`,bob:`<path fill="${H}" d="M108 225C96 90 140 46 200 46s104 44 92 179q-24 10-44-4H152q-20 14-44 4Z"/>`}[w.top]||'';
+ const front={cap:`<g transform="translate(0 -14)"><path fill="#4b5a3c" d="M124 112C118 60 160 42 204 42c50 0 78 26 74 70Z"/><path fill="#36422b" d="M118 104q80-24 164 0 14 12 6 18-86-24-176 0-6-8 6-18Z"/></g>`,
+  curls:`<path fill="${H}" d="M134 122q8-52 66-52t66 52q-18-42-66-42t-66 42Z"/>`,
+  bald:`<path fill="${H}" d="M128 128q-10 26 2 48l10-6-2-38ZM272 128q10 26-2 48l-10-6 2-38Z"/><path d="M160 84q14-14 34-16" stroke="#fff8" stroke-width="8" stroke-linecap="round" fill="none"/>`,
+  beanie:`<path fill="#ef5b3a" d="M126 112C122 58 160 36 200 36s78 22 74 76Z"/><rect x="118" y="94" width="164" height="30" rx="13" fill="#c23f22"/><circle cx="200" cy="34" r="14" fill="#fff4e2"/>`,
+  bun:`<path fill="${H}" d="M128 128q4-62 72-62t72 62q-20-34-72-36-52 2-72 36Z"/>`,
+  fedora:`<g transform="translate(0 -16)"><path fill="#5b2a3c" d="M138 100q-2-66 34-66 14 0 28 10 14-10 28-10 36 0 34 66Z"/><path fill="#f4b71e" d="M138 84h124v18H138Z"/><ellipse cx="200" cy="106" rx="112" ry="15" fill="#46202e"/></g>`,
+  bob:`<path fill="${H}" d="M126 128q0-66 74-66t74 66q-20-38-74-38t-74 38Z"/>`}[w.top];
+ const ex={tache:`<path fill="${H}" d="M200 188q-12-12-28-4-14 8-20 4 4 18 24 16 16-1 24-10 8 9 24 10 20 2 24-16-6 4-20-4-16-8-28 4Z"/>`,
+  rings:`<g fill="#ffc933" stroke="#d99a0b" stroke-width="3"><circle cx="124" cy="190" r="10"/><circle cx="276" cy="190" r="10"/></g>`,
+  specs:`<g fill="#ffffff2e" stroke="${k}" stroke-width="5"><circle cx="169" cy="150" r="25"/><circle cx="231" cy="150" r="25"/><path d="M194 148q6-5 12 0" fill="none"/></g>`,beard:''}[w.ex]||'';
+ const beard=w.ex==='beard'?`<path fill="${H}" d="M128 158q6 24 24 24 20-8 48-8t48 8q18 0 24-24 6 86-72 90-78-4-72-90Z"/>`:'';
+ const lip=w.ex==='rings'?'#c4224d':w.ex==='beard'?'#f1b9a4':k;
+ const eye=x=>`<ellipse cx="${x}" cy="150" rx="17" ry="${w.mean?9:13}" fill="#fff"/>`;
+ const hand=(s,x)=>`<g class="hand" data-s="${s}" tabindex="0" role="button" aria-label="${s?'Right':'Left'} hand"><circle class="ring" cx="${x}" cy="318" r="62" fill="none" stroke="#fff" stroke-width="5"/>
+  <circle cx="${x}" cy="318" r="66" fill="transparent"/><ellipse cx="${x}" cy="364" rx="52" ry="9" fill="#0005"/><g class="b" id="f${s}">
+  <g class="shut"><rect x="${x-44}" y="280" width="88" height="76" rx="30" fill="${S}"/><path d="M${x-22} 284v32M${x} 282v35M${x+22} 284v32" stroke="#0004" stroke-width="5" stroke-linecap="round"/><rect x="${x-40}" y="322" width="70" height="24" rx="12" fill="${S}" stroke="#0004" stroke-width="4"/></g>
+  <g class="open" visibility="hidden"><g stroke="${S}" stroke-width="19" stroke-linecap="round"><path d="M${x-30} 318l-10-44M${x-10} 312l-4-54M${x+11} 312l3-54M${x+31} 318l9-44M${x+(s?-36:36)} 340l${s?-24:24}-16"/></g><rect x="${x-42}" y="300" width="84" height="60" rx="28" fill="${S}"/>
+  <g class="coin"><circle cx="${x}" cy="328" r="23" fill="#d99a0b"/><circle cx="${x}" cy="325" r="22" fill="#ffc933"/><circle cx="${x}" cy="325" r="14" fill="none" stroke="#d99a0b" stroke-width="4"/></g></g></g></g>`;
+ $('art').innerHTML=`<path fill="${w.coat}" d="M66 330c2-70 44-92 96-96h76c52 4 94 26 96 96Z"/><path fill="#fff4e2" d="M170 232h60l-30 52Z"/><path fill="${S}" d="M176 200h48v40l-24 22-24-22Z"/><path fill="#0002" d="M176 222q24 18 48 0v14q-24 16-48 0Z"/>
+ <g id="hd">${back}<circle cx="128" cy="158" r="15" fill="${S}"/><circle cx="272" cy="158" r="15" fill="${S}"/><path fill="${S}" d="M128 130c0-46 30-68 72-68s72 22 72 68v36c0 46-34 72-72 72s-72-26-72-72Z"/>
+ ${beard}${eye(169)}${eye(231)}<g id="pu" fill="${k}"><circle cx="169" cy="150" r="8"/><circle cx="231" cy="150" r="8"/></g>${front}${ex}
+ <g fill="none" stroke="${H==='#f7f2ea'?'#a39a90':H}" stroke-width="8" stroke-linecap="round"><path id="b0" d="${w.mean?"M149 119Q168 120 187 132":"M150 126q18-8 36-1"}"/><path id="b1" d="${w.mean?"M251 119Q232 120 213 132":"M250 126q-18-8-36-1"}"/></g>
+ <path d="M200 154q-14 22 2 24" fill="none" stroke="#0005" stroke-width="5" stroke-linecap="round"/><path id="mo" fill="none" stroke="${lip}" stroke-width="7" stroke-linecap="round"/><g id="tears" visibility="hidden" fill="#4db8f0" stroke="#fff" stroke-width="2"><path class="tear" d="M160 164q-12 17 0 22 12-5 0-22Z"/><path class="tear t2" d="M240 164q-12 17 0 22 12-5 0-22Z"/></g></g>
+ <g id="arms" visibility="hidden" stroke="${w.coat}" stroke-width="46" stroke-linecap="round" fill="none"><path d="M100 296Q48 288 54 222"/><path d="M300 296Q352 288 346 222"/></g>
+ ${hand(0,92)}${hand(1,308)}`;
+ rest();
+ document.querySelectorAll('.hand').forEach(h=>{h.onclick=()=>pick(+h.dataset.s);h.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(+h.dataset.s)}}})}
+
+const MOUTH=['M172 208Q202 218 228 212','M172 212Q198 218 228 208'];
+function pose(k,s){const d=s?1:-1;
+ if(k==='eyes')$('pu').style.transform=`translateX(${d*8}px)`;
+ if(k==='brow')$('b'+s).style.transform='translateY(-13px)';
+ if(k==='smirk')$('mo').setAttribute('d',s?'M172 214Q206 220 236 194':'M228 214Q194 220 164 194');
+ if(k==='head')$('hd').style.transform=`rotate(${d*8}deg)`;
+ if(k==='fist')$('f'+s).style.transform='scale(1.16) translateY(-4px)'}
+function rest(){$('arms').setAttribute('visibility','hidden');$('tears').setAttribute('visibility','hidden');$('art').classList.remove('beat');for(const i of['pu','b0','b1','hd','f0','f1'])$(i).style.transform='';$('mo').setAttribute('d','M174 210Q200 217 226 210')}
+function hands(openUp,coin){for(const s of[0,1]){const f=$('f'+s);f.querySelector('.shut').setAttribute('visibility',openUp?'hidden':'visible');f.querySelector('.open').setAttribute('visibility',openUp?'visible':'hidden');f.querySelector('.coin').style.display=coin===s?'':'none'}}
+function perform(){stop();rest();const f=phase()==='prove',on=f?480:640,gap=f?150:200;let t=200;D.rounds[G.picks.length].ev.forEach(([k,s])=>{wait(()=>pose(k,s),t);wait(rest,t+on);t+=on+gap})}
+function text(a,b){$('say').textContent=a;$('sub').textContent=b}
+function coins(){const p=phase(),n=p==='won'?NEED:p==='prove'?G.picks.length-G.call:0;$('coins').hidden=!['prove','won'].includes(p);$('coins').innerHTML=Array.from({length:NEED},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('');$('coins').setAttribute('aria-label',n+' of 3 in a row')}
+function live(on){open=on;document.querySelectorAll('.hand').forEach(h=>h.classList.toggle('off',!on))}
+function show(...ids){for(const i of['go','got','again','copy','quit','card','more'])$(i).hidden=!ids.includes(i)}
+function log(){const n=G.picks.length;$('notes').hidden=!n;$('log').innerHTML=G.picks.map((_,i)=>{const R=D.rounds[i];return`<li><b>${i+1}</b><span>${R.ev.map(([k,s])=>`<i style="font-style:normal">${TAG[k]} ${s?'→':'←'}</i>`).join('')}</span><em>Coin ${R.coin?'→':'←'}</em></li>`}).reverse().join('')}
+
+function round(){running=true;if(!G.begun){G.begun=true;track('Started')}stop();rest();hands(false);coins();log();live(false);const p=phase(),n=G.picks.length;
+ show('again',...(p==='watch'&&n?['got']:[]),...(p==='watch'&&n>=12?['quit']:[]));
+ text(p==='prove'?['Prove it. Three in a row.','Two to go.','One more.'][n-G.call]:'Which hand?',p==='prove'?'':n?`Seen the pattern? Call it. Not sure? Keep guessing.`:'Just guess. You’re watching for what gives it away.');
+ $('f0').style.transform='translateX(74px)';$('f1').style.transform='translateX(-74px)';
+ wait(rest,p==='prove'?320:480);wait(()=>{live(true);perform()},p==='prove'?480:700)}
+function pick(s){if(!open||over())return;const was=phase();stop();rest();live(false);const R=D.rounds[G.picks.length];G.picks.push(s);save();
+ show();hands(true,R.coin);coins();log();const ok=s===R.coin,p=phase();
+ if(p==='won'){running=false;G.won=true;save();track('Beat',{seconds:secs(G),hands:G.call});return wait(finish,700)}
+ if(was==='prove'&&!ok)text('“Not so fast.”','Back to watching. The pattern hasn’t changed.');else text(ok?'Got it.':'Other hand.','');
+ wait(round,was==='prove'?(ok?800:2200):ok?1200:1600)}
+$('got').onclick=()=>{if(over()||phase()!=='watch')return;G.call=G.picks.length;save();round()};
+$('quit').onclick=()=>{running=false;G.quit=true;save();track('Gave up',{seconds:secs(G),hands:G.picks.length});finish()};
+function beaten(){hands(true,-1);$('art').classList.add('beat');for(const i of['b0','b1'])$(i).style.transform='translateY(-12px)';
+ const weep=[1,4,6].includes(G.w);
+ if(!weep){$('arms').setAttribute('visibility','visible');$('f0').style.transform='translate(-38px,-146px)';$('f1').style.transform='translate(38px,-146px)';$('pu').style.transform='translateY(-5px)';$('mo').setAttribute('d','M184 210Q200 196 216 210Q200 226 184 210')}
+ else{hands(false);$('b0').style.transform='rotate(-14deg)';$('b1').style.transform='rotate(14deg)';$('b0').style.transformOrigin='168px 124px';$('b1').style.transformOrigin='232px 124px';$('tears').setAttribute('visibility','visible');$('mo').setAttribute('d','M174 216Q200 198 226 216')}}
+function finish(){running=false;levels();stop();rest();hands(false);coins();log();live(false);const won=phase()==='won';if(won)beaten();
+ text(won?`“${W.lose}”`:`${W.n} keeps the coin.`,`${W.n} ${D.rule}`);
+ $('card').textContent=result();$('copy').textContent='Copy my result';const next=[1,2,3].map(k=>(G.lv+k)%4).find(i=>!beat(i)&&!store.g[i]?.quit);
+ $('go').textContent=next==null?'Extra round':'Face '+WHO[LV[next][2]].n.replace(/^The/,'the');$('go').onclick=next==null?another:()=>daily(next);$('more').onclick=another;
+ if(won&&G.daily&&sweep())$('say').textContent='Clean sweep. All four.';
+ show('go',...(next==null?[]:['more']),...(won?['copy','card']:[]))}
+function result(){if(G.daily&&sweep())return`Which hand · ${date} · Clean sweep\n`+LV.map((l,i)=>`${l[3]}: ${plural(store.g[i].call)}, ${clock(store.g[i])}`).join('\n');
+ return`Which hand · ${LV[G.lv][0]}${G.daily?' · '+date:''}\nBeat ${W.n.replace(/^The/,'the')} in ${plural(G.call)}, ${clock(G)}`}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(result());$('copy').textContent='Copied'}catch{$('copy').textContent='Select the text above to copy'}};
+$('again').onclick=()=>{if(open)perform()};
+document.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')pick(0);if(e.key==='ArrowRight')pick(1)});
+function levels(){$('levels').innerHTML=LV.map((l,i)=>`<button data-i="${i}" aria-pressed="${i===G.lv}">${l[0]}<small>${beat(i)?'✓ ':''}${l[3]}</small></button>`).join('')}
+$('levels').onclick=e=>{const b=e.target.closest('button');if(b)daily(+b.dataset.i)};
+
+function begin(g){running=false;stop();G=g;W=WHO[G.w];D=deal(G.w,G.lv,G.seed);document.documentElement.style.setProperty('--c',W.c);document.documentElement.style.setProperty('--on',W.ink||'#17110f');draw();hands(false);live(false);coins();log();save();
+ $('notes').open=false;$('got').textContent='I got '+W.g;$('day').textContent=G.daily?`${date}: ${W.n}`:W.n;
+ levels();
+ if(over())return finish();show('go');$('go').onclick=round;$('go').textContent=G.picks.length?'Keep playing':'Play';
+ text(`${W.n} is hiding a coin.`,`${LV[G.lv][1]} Spot the pattern, hit “I got ${W.g},” then get three in a row.`)}
+function daily(lv){scrollTo(0,0);begin(store.g[lv]||{w:LV[lv][2],lv,seed:today,picks:[],daily:true})}
+function another(){begin({w:GUESTS[(GUESTS.indexOf(G.w)+1)%3],lv:G.lv,seed:Math.random()*1e6|0,picks:[],daily:false});scrollTo(0,0)}
+const boot=d=>{const g=d?.g;if(g&&LV[g.lv]&&WHO[g.w]&&Array.isArray(g.picks)&&(!g.daily||g.seed===today&&g.w===LV[g.lv][2]))begin(g);else daily(LV[store.lv]?store.lv:0)};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({g:G}));
+if(hot?.ready)hot.ready(boot);else boot(hot?.data);
+window.__wh={deal,CH,begin,get D(){return D},get G(){return G}};
+}
+</script></body></html>
