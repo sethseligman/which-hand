@@ -42,6 +42,7 @@ main{max-width:560px;margin:auto;padding:4px 16px 36px;text-align:center}
 #levels small{display:block;font-weight:400;font-size:13px;line-height:1.2}
 #levels button{line-height:1.2;border-radius:18px;padding:7px 2px}
 #levels button[aria-pressed=true]{background:var(--cream);color:var(--ink)}
+#time{margin:0 0 8px;font-weight:700;font-size:20px;font-variant-numeric:tabular-nums}
 #coins{display:flex;justify-content:center;gap:10px;margin:2px 0 10px}
 #coins i{width:30px;height:30px;border-radius:50%;box-shadow:inset 0 0 0 3px #ffffff66}
 #coins i.on{background:var(--coin);box-shadow:inset 0 0 0 4px #d99a0b}
@@ -59,6 +60,7 @@ summary{cursor:pointer;font-weight:700;padding:10px 0;text-align:center}
 </style>
 <main>
 <div id="levels" role="group" aria-label="Level"></div>
+<p id="time" role="timer" aria-live="off" hidden></p>
 <div id="coins" role="img"></div>
 <p id="say" aria-live="polite"></p>
 <p id="sub"></p>
@@ -101,7 +103,7 @@ function deal(w,lv,seed){const r=rng(seed*7919+w*101+lv*1009+13),bit=()=>r()<.5?
   `has a switch. If there’s a ${NOUN[C]}, trust the ${NOUN[A]}. If there isn’t, trust the ${NOUN[B]}.`][lv].replace('a eyebrow','an eyebrow');
  return{A,B,C,X,flip,rule,rounds:Array.from({length:300},()=>{const coin=bit();return{coin,ev:make(coin)}})}}
 const now=new Date(),today=Math.floor(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/864e5),date=now.toLocaleDateString('en-US',{month:'short',day:'numeric'});
-let store={day:today,g:{},lv:0};try{const o=JSON.parse(localStorage.getItem(KEY));if(o){store.lv=o.lv|0;if(o.day===today)store=o}}catch{}
+let store={day:today,g:{},lv:0};try{const o=JSON.parse(localStorage.getItem(KEY));if(o){store.lv=o.lv|0;store.best=o.best;if(o.day===today)store=o}}catch{}
 let G,D,W,timers=[],open=false;
 const save=()=>{store.lv=G.lv;if(G.daily)store.g[G.lv]=G;try{localStorage.setItem(KEY,JSON.stringify(store))}catch{}};
 const wait=(f,ms)=>timers.push(setTimeout(f,ms)), stop=()=>{timers.forEach(clearTimeout);timers=[]};
@@ -110,11 +112,11 @@ const hits=()=>G.picks.map((p,i)=>p===D.rounds[i].coin);
 function phase(){if(G.quit)return'quit';if(G.call==null)return'watch';const h=hits().slice(G.call);return h.includes(false)?'watch':h.length>=NEED?'won':'prove'}
 const over=()=>['won','quit'].includes(phase());
 const beat=i=>store.g[i]?.won===true, sweep=()=>LV.every((_,i)=>beat(i));
-/* Playing time: only counts while a game is running, the page is on screen and someone touched it in the last minute. */
-let last=Date.now(),touched=Date.now(),running=false;
-setInterval(()=>{const t=Date.now();if(running&&!document.hidden&&t-touched<6e4)G.ms=(G.ms||0)+Math.min(t-last,1000);last=t},250);
-for(const e of['pointerdown','keydown'])addEventListener(e,()=>touched=Date.now(),true);
+/* The player's clock: starts on Play, stops on a win, pauses while the page is off screen. Best time is kept per level on this device. */
+let last=Date.now(),running=false;
+setInterval(()=>{const t=Date.now();if(running&&!document.hidden){G.ms=(G.ms||0)+Math.min(t-last,1000);tick()}last=t},250);
 const secs=g=>Math.round((g.ms||0)/1000),clock=g=>`${Math.floor(secs(g)/60)}:${String(secs(g)%60).padStart(2,'0')}`,plural=n=>`${n} ${n===1?'hand':'hands'}`;
+function tick(){const b=store.best?.[G.lv];$('time').hidden=!G.begun;$('time').textContent=clock(G)+(G.record?' · New best':b?` · Best ${clock({ms:b})}`:'')}
 /* On the live site only, send an anonymous count to Vercel Web Analytics: which level, seconds played, hands needed. */
 const LIVE=location.hostname.endsWith('.vercel.app');
 if(LIVE){window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};const j=document.createElement('script');j.defer=true;j.src='/_vercel/insights/script.js';document.head.append(j)}
@@ -174,7 +176,7 @@ function round(){running=true;if(!G.begun){G.begun=true;track('Started')}stop();
  wait(rest,p==='prove'?320:480);wait(()=>{live(true);perform()},p==='prove'?480:700)}
 function pick(s){if(!open||over())return;const was=phase();stop();rest();live(false);const R=D.rounds[G.picks.length];G.picks.push(s);save();
  show();hands(true,R.coin);coins();log();const ok=s===R.coin,p=phase();
- if(p==='won'){running=false;G.won=true;save();track('Beat',{seconds:secs(G),hands:G.call});return wait(finish,700)}
+ if(p==='won'){running=false;G.won=true;const b=store.best?.[G.lv];if(!b||G.ms<b){(store.best??={})[G.lv]=G.ms;G.record=!!b}save();track('Beat',{seconds:secs(G),hands:G.call});return wait(finish,700)}
  if(was==='prove'&&!ok)text('“Not so fast.”','Back to watching. The pattern hasn’t changed.');else text(ok?'Got it.':'Other hand.','');
  wait(round,was==='prove'?(ok?800:2200):ok?1200:1600)}
 $('got').onclick=()=>{if(over()||phase()!=='watch')return;G.call=G.picks.length;save();round()};
@@ -183,7 +185,7 @@ function beaten(){hands(true,-1);$('art').classList.add('beat');for(const i of['
  const weep=[1,4,6].includes(G.w);
  if(!weep){$('arms').setAttribute('visibility','visible');$('f0').style.transform='translate(-38px,-146px)';$('f1').style.transform='translate(38px,-146px)';$('pu').style.transform='translateY(-5px)';$('mo').setAttribute('d','M184 210Q200 196 216 210Q200 226 184 210')}
  else{hands(false);$('b0').style.transform='rotate(-14deg)';$('b1').style.transform='rotate(14deg)';$('b0').style.transformOrigin='168px 124px';$('b1').style.transformOrigin='232px 124px';$('tears').setAttribute('visibility','visible');$('mo').setAttribute('d','M174 216Q200 198 226 216')}}
-function finish(){running=false;levels();stop();rest();hands(false);coins();log();live(false);const won=phase()==='won';if(won)beaten();
+function finish(){running=false;tick();levels();stop();rest();hands(false);coins();log();live(false);const won=phase()==='won';if(won)beaten();
  text(won?`“${W.lose}”`:`${W.n} keeps the coin.`,`${W.n} ${D.rule}`);
  $('card').textContent=result();$('copy').textContent='Copy my result';const next=[1,2,3].map(k=>(G.lv+k)%4).find(i=>!beat(i)&&!store.g[i]?.quit);
  $('go').textContent=next==null?'Extra round':'Face '+WHO[LV[next][2]].n.replace(/^The/,'the');$('go').onclick=next==null?another:()=>daily(next);$('more').onclick=another;
@@ -197,7 +199,7 @@ document.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')pick(0);if(e.key=
 function levels(){$('levels').innerHTML=LV.map((l,i)=>`<button data-i="${i}" aria-pressed="${i===G.lv}">${l[0]}<small>${beat(i)?'✓ ':''}${l[3]}</small></button>`).join('')}
 $('levels').onclick=e=>{const b=e.target.closest('button');if(b)daily(+b.dataset.i)};
 
-function begin(g){running=false;stop();G=g;W=WHO[G.w];D=deal(G.w,G.lv,G.seed);document.documentElement.style.setProperty('--c',W.c);document.documentElement.style.setProperty('--on',W.ink||'#17110f');draw();hands(false);live(false);coins();log();save();
+function begin(g){running=false;stop();G=g;W=WHO[G.w];D=deal(G.w,G.lv,G.seed);document.documentElement.style.setProperty('--c',W.c);document.documentElement.style.setProperty('--on',W.ink||'#17110f');draw();hands(false);live(false);coins();log();save();tick();
  $('notes').open=false;$('got').textContent='I got '+W.g;$('day').textContent=G.daily?`${date}: ${W.n}`:W.n;
  levels();
  if(over())return finish();show('go');$('go').onclick=round;$('go').textContent=G.picks.length?'Keep playing':'Play';
